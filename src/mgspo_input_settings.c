@@ -23,16 +23,9 @@
 #define IDC_ANALOG_DEADZONE 2400
 #define IDC_ANALOG_CURVE 2401
 #define IDC_ANALOG_INVERT_Y 2402
-#define IDC_TWIN_STICK 2403
-#define IDC_MOVEMENT_DEADZONE 2404
-#define IDC_MOVEMENT_CURVE 2405
-#define IDC_MOVEMENT_INVERT_Y 2406
-#define IDC_AIM_DEADZONE 2407
-#define IDC_AIM_CURVE 2408
-#define IDC_AIM_INVERT_X 2409
-#define IDC_AIM_INVERT_Y 2410
-#define IDC_RESPONSE_LAST IDC_AIM_INVERT_Y
+#define IDC_RESPONSE_LAST IDC_ANALOG_INVERT_Y
 #define IDC_RESPONSE_LABEL_BASE 2450
+#define RESPONSE_ROWS (IDC_RESPONSE_LAST - IDC_RESPONSE_BASE + 1)
 
 #define INPUT_ROWS 16
 #define BINDING_TEXT_SIZE 128
@@ -311,27 +304,9 @@ static void load_response_controls(
     HWND dialog, const SrInputConfig *config) {
     set_numeric_control(dialog, IDC_ANALOG_DEADZONE, config->deadzone);
     set_numeric_control(dialog, IDC_ANALOG_CURVE, config->curve);
-    set_numeric_control(
-        dialog, IDC_MOVEMENT_DEADZONE, config->movement_deadzone);
-    set_numeric_control(
-        dialog, IDC_MOVEMENT_CURVE, config->movement_curve);
-    set_numeric_control(dialog, IDC_AIM_DEADZONE, config->aim_deadzone);
-    set_numeric_control(dialog, IDC_AIM_CURVE, config->aim_curve);
     CheckDlgButton(
         dialog, IDC_ANALOG_INVERT_Y,
         config->invert_y ? BST_CHECKED : BST_UNCHECKED);
-    CheckDlgButton(
-        dialog, IDC_TWIN_STICK,
-        config->twin_stick_enabled ? BST_CHECKED : BST_UNCHECKED);
-    CheckDlgButton(
-        dialog, IDC_MOVEMENT_INVERT_Y,
-        config->movement_invert_y ? BST_CHECKED : BST_UNCHECKED);
-    CheckDlgButton(
-        dialog, IDC_AIM_INVERT_X,
-        config->aim_invert_x ? BST_CHECKED : BST_UNCHECKED);
-    CheckDlgButton(
-        dialog, IDC_AIM_INVERT_Y,
-        config->aim_invert_y ? BST_CHECKED : BST_UNCHECKED);
 }
 
 static int page_row_count(int page) {
@@ -391,7 +366,7 @@ static void show_page(
         ShowWindow(
             GetDlgItem(dialog, row),
             page == INPUT_PAGE_RESPONSE ? SW_SHOW : SW_HIDE);
-    for (row = 0; row <= 10; ++row)
+    for (row = 0; row < RESPONSE_ROWS; ++row)
         ShowWindow(
             GetDlgItem(dialog, IDC_RESPONSE_LABEL_BASE + row),
             page == INPUT_PAGE_RESPONSE ? SW_SHOW : SW_HIDE);
@@ -652,10 +627,6 @@ static int save_settings(
     char settings[16384];
     char analog_deadzone[32];
     char analog_curve[32];
-    char movement_deadzone[32];
-    char movement_curve[32];
-    char aim_deadzone[32];
-    char aim_curve[32];
     char error[512];
     size_t used = 0;
     int index;
@@ -697,22 +668,10 @@ static int save_settings(
             analog_deadzone, sizeof(analog_deadzone)) ||
         !response_text(
             dialog, IDC_ANALOG_CURVE,
-            analog_curve, sizeof(analog_curve)) ||
-        !response_text(
-            dialog, IDC_MOVEMENT_DEADZONE,
-            movement_deadzone, sizeof(movement_deadzone)) ||
-        !response_text(
-            dialog, IDC_MOVEMENT_CURVE,
-            movement_curve, sizeof(movement_curve)) ||
-        !response_text(
-            dialog, IDC_AIM_DEADZONE,
-            aim_deadzone, sizeof(aim_deadzone)) ||
-        !response_text(
-            dialog, IDC_AIM_CURVE,
-            aim_curve, sizeof(aim_curve))) {
+            analog_curve, sizeof(analog_curve))) {
         MessageBoxA(
             dialog,
-            "All deadzone and response curve fields require a value.",
+            "The deadzone and response curve fields require a value.",
             "Invalid Input Settings", MB_OK | MB_ICONERROR);
         return 0;
     }
@@ -720,34 +679,10 @@ static int save_settings(
             settings, sizeof(settings), &used,
             "analog.deadzone = %s\n"
             "analog.curve = %s\n"
-            "analog.invert_y = %s\n"
-            "twin_stick.enabled = %s\n"
-            "movement.deadzone = %s\n"
-            "movement.curve = %s\n"
-            "movement.invert_y = %s\n"
-            "aim.deadzone = %s\n"
-            "aim.curve = %s\n"
-            "aim.invert_x = %s\n"
-            "aim.invert_y = %s\n",
+            "analog.invert_y = %s\n",
             analog_deadzone,
             analog_curve,
             IsDlgButtonChecked(dialog, IDC_ANALOG_INVERT_Y) ==
-                    BST_CHECKED
-                ? "true" : "false",
-            IsDlgButtonChecked(dialog, IDC_TWIN_STICK) ==
-                    BST_CHECKED
-                ? "true" : "false",
-            movement_deadzone,
-            movement_curve,
-            IsDlgButtonChecked(dialog, IDC_MOVEMENT_INVERT_Y) ==
-                    BST_CHECKED
-                ? "true" : "false",
-            aim_deadzone,
-            aim_curve,
-            IsDlgButtonChecked(dialog, IDC_AIM_INVERT_X) ==
-                    BST_CHECKED
-                ? "true" : "false",
-            IsDlgButtonChecked(dialog, IDC_AIM_INVERT_Y) ==
                     BST_CHECKED
                 ? "true" : "false")) {
         goto too_large;
@@ -784,18 +719,10 @@ static void create_response_controls(HWND dialog) {
         const char *label;
         int identifier;
         int checkbox;
-    } controls[] = {
+    } controls[RESPONSE_ROWS] = {
         {"Analog deadzone (0.0-0.95):", IDC_ANALOG_DEADZONE, 0},
         {"Analog response curve (0.1-4.0):", IDC_ANALOG_CURVE, 0},
         {"Invert analog Y", IDC_ANALOG_INVERT_Y, 1},
-        {"Enable twin-stick controls", IDC_TWIN_STICK, 1},
-        {"Movement deadzone (0.0-0.95):", IDC_MOVEMENT_DEADZONE, 0},
-        {"Movement response curve (0.1-4.0):", IDC_MOVEMENT_CURVE, 0},
-        {"Invert movement Y", IDC_MOVEMENT_INVERT_Y, 1},
-        {"Aim deadzone (0.0-0.95):", IDC_AIM_DEADZONE, 0},
-        {"Aim response curve (0.1-4.0):", IDC_AIM_CURVE, 0},
-        {"Invert aim X", IDC_AIM_INVERT_X, 1},
-        {"Invert aim Y", IDC_AIM_INVERT_Y, 1},
     };
     size_t index;
     for (index = 0; index < sizeof(controls) / sizeof(controls[0]); ++index) {

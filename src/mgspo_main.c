@@ -25,6 +25,9 @@ static const char *s_trace_path;
 
 int mgspo_hle_verify_umd_contract(void);
 int mgspo_hle_verify_atrac_contract(void);
+int mgspo_hle_verify_neutral_pad_contract(void);
+int mgspo_hle_verify_clock_contract(void);
+int mgspo_hle_verify_semaphore_contract(void);
 int mgspo_vfpu_verify_contract(void);
 int mgspo_module_verify_policy_contract(void);
 int mgspo_module_verify_plaintext_contract(void);
@@ -256,6 +259,63 @@ static int configure_runtime_assets(void) {
     if (!executable_sibling_path("font", path, sizeof(path)) ||
         _putenv_s("SR_FONTDIR", path) != 0) {
         fprintf(stderr, "ERROR: cannot configure the PSP font path.\n");
+        return 0;
+    }
+    return 1;
+}
+
+static int environment_set(const char *name) {
+    const char *value = getenv(name);
+    return value && value[0];
+}
+
+static int has_game_saves(const char *memstick) {
+    char pattern[MAX_PATH];
+    int length = snprintf(
+        pattern, sizeof(pattern),
+        "%s\\PSP\\SAVEDATA\\ULUS10202*", memstick);
+    if (length < 0 || (size_t)length >= sizeof(pattern)) return 0;
+    WIN32_FIND_DATAA entry;
+    HANDLE search = FindFirstFileA(pattern, &entry);
+    if (search == INVALID_HANDLE_VALUE) return 0;
+    FindClose(search);
+    return 1;
+}
+
+/* Settings, saves, and other device files stay beside the executable. Older
+ * builds wrote saves to memstick/ under the working directory, so keep using
+ * that folder when it is the only one holding saves for this game. */
+static int configure_data_directory(void) {
+    char directory[MAX_PATH];
+    char memstick[MAX_PATH];
+    char legacy[MAX_PATH];
+    if (environment_set("SR_DATA_DIR") || environment_set("SR_FSDIR"))
+        return 1;
+    if (!executable_sibling_path("", directory, sizeof(directory)) ||
+        !executable_sibling_path(
+            "memstick", memstick, sizeof(memstick)) ||
+        _putenv_s("SR_DATA_DIR", directory) != 0) {
+        fprintf(stderr, "ERROR: cannot configure the data directory.\n");
+        return 0;
+    }
+    if (environment_set("SR_MEMSTICK") || has_game_saves(memstick) ||
+        !_fullpath(legacy, "memstick", sizeof(legacy)) ||
+        !has_game_saves(legacy))
+        return 1;
+    if (_putenv_s("SR_MEMSTICK", legacy) != 0) {
+        fprintf(stderr, "ERROR: cannot configure the save directory.\n");
+        return 0;
+    }
+    fprintf(stderr, "saves: using existing saves in \"%s\"\n", legacy);
+    return 1;
+}
+
+/* Without a controller the toolkit presses START every four seconds to carry
+ * unattended runs past the intro. Only an explicit SR_PAD mask asks for that. */
+static int configure_neutral_pad(void) {
+    if (getenv("SR_PAD") || getenv("SR_NOINPUT")) return 1;
+    if (_putenv_s("SR_NOINPUT", "1") != 0) {
+        fprintf(stderr, "ERROR: cannot configure neutral input.\n");
         return 0;
     }
     return 1;
@@ -515,6 +575,9 @@ static int verify_runtime_contract(void) {
         !mgspo_module_verify_plaintext_contract() ||
         !mgspo_module_verify_policy_contract() ||
         !mgspo_hle_verify_atrac_contract() ||
+        !mgspo_hle_verify_neutral_pad_contract() ||
+        !mgspo_hle_verify_clock_contract() ||
+        !mgspo_hle_verify_semaphore_contract() ||
         !mgspo_vfpu_verify_contract()) {
         return 2;
     }
@@ -568,7 +631,9 @@ static int verify_runtime_contract(void) {
     printf(
         "OK: boot image, native entry, measured state, exact encrypted "
         "module policy, plaintext load/unload, native ZLIB policy, title "
-        "HLE overrides, UMD block-device semantics, and ATRAC frame sizing "
+        "HLE overrides, UMD block-device semantics, ATRAC frame sizing, "
+        "semaphore argument checks, an idle pad, and the advancing local "
+        "clock "
         "are active; VFPU vasin and vsgn are verified "
         "(stack SHA-256 %s)\n",
         MGSPO_PREPARED_STACK_SHA256);
@@ -582,6 +647,7 @@ int main(int argc, char **argv) {
     int service_probe = getenv("MGSPO_KJFS_PROBE_OUTPUT") != NULL;
 
     SetUnhandledExceptionFilter(crash_filter);
+    if (!configure_data_directory()) return 2;
     if (options.configure_input) {
         int result;
         if (!sr_input_init()) return 2;
@@ -628,6 +694,7 @@ int main(int argc, char **argv) {
     }
     mgspo_log_runtime("info", "launch", MGSPO_GAME_TITLE);
     if (!configure_runtime_assets()) return 2;
+    if (!configure_neutral_pad()) return 2;
     if (options.verify_contract) {
         int result = verify_runtime_contract();
         mgspo_log_runtime(

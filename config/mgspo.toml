@@ -3,7 +3,7 @@
 [runtime]
 repository = "https://github.com/Tzeentchnet/psp-recomp.git"
 branch = "main"
-commit = "b56ff30ef5997b9f168209df8c33156e82402e7b"
+commit = "fbc68bac2bf4797bca93f8c27fd8c67d65307c49"
 
 [oracle.ppsspp]
 repository = "https://github.com/hrydgard/ppsspp.git"

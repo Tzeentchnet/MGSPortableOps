@@ -118,6 +118,10 @@ def render_header(config):
             "#define MGSPO_RTC_UNIX_EPOCH "
             f"INT64_C({config.settings['rtc_epoch_seconds']})"
         ),
+        (
+            "#define MGSPO_TIMEZONE_MINUTES "
+            f"INT32_C({config.settings['timezone_minutes']})"
+        ),
         f"#define MGSPO_RTC_YEAR UINT16_C({rtc.year})",
         f"#define MGSPO_RTC_MONTH UINT16_C({rtc.month})",
         f"#define MGSPO_RTC_DAY UINT16_C({rtc.day})",
@@ -130,6 +134,7 @@ def render_header(config):
         ),
         "",
         f"#define SR_GAME_TITLE MGSPO_GAME_TITLE",
+        '#define SR_APPLICATION_DATA_NAME "MGSPortableOps"',
         f"#define SR_BOOT_ARG {_c_string(argument_text)}",
         "#define SR_BOOT_NEXT_UID MGSPO_NEXT_UID",
         "#define SR_INITIAL_GE_LIST_ID MGSPO_INITIAL_GE_LIST_ID",

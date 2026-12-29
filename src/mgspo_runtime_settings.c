@@ -81,6 +81,7 @@ static int graphics_equal(
     const SrGraphicsConfig *left,
     const SrGraphicsConfig *right) {
     return left->renderer == right->renderer &&
+           left->quality_mode == right->quality_mode &&
            left->internal_resolution == right->internal_resolution &&
            left->texture_scale == right->texture_scale &&
            left->d3d12_full_rate == right->d3d12_full_rate &&

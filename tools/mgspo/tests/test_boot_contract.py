@@ -9,6 +9,7 @@ sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import boot_contract
+import oracle
 from test_oracle import valid_config
 
 
@@ -61,6 +62,18 @@ class BootContractTests(unittest.TestCase):
         self.assertEqual(
             stack[0x2D0:0x2F1],
             bytes.fromhex(start["argument_hex"]),
+        )
+
+    def test_header_carries_the_clock_and_save_identity(self):
+        config = oracle.load_config()
+        header = boot_contract.render_header(config)
+        self.assertIn(
+            "#define MGSPO_TIMEZONE_MINUTES INT32_C("
+            f"{config.settings['timezone_minutes']})\n",
+            header,
+        )
+        self.assertIn(
+            '#define SR_APPLICATION_DATA_NAME "MGSPortableOps"\n', header
         )
 
 

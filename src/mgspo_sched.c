@@ -34,24 +34,10 @@ void mgspo_sched_exit_delete_current_builtin(int32_t status);
 #undef sched_create_thread
 #undef dispatch
 
-static uint32_t s_mgspo_released_wait_uid[MAXTHREADS];
-
 uint32_t mgspo_sched_release_wait_thread(uint32_t uid) {
-    if (!uid || uid == sched_current_uid())
-        return UINT32_C(0x80020197);
-
+    uint32_t result = sched_release_wait(uid);
+    if (result) return result;
     TCB *thread = tcb_by_uid(uid);
-    if (!thread) return UINT32_C(0x80020198);
-    if (thread->state != TH_WAIT_DELAY &&
-        thread->state != TH_WAIT_OBJ)
-        return UINT32_C(0x800201a6);
-
-    int index = (int)(thread - s_tcb);
-    s_mgspo_released_wait_uid[index] = uid;
-    thread->state = TH_READY;
-    thread->sleeping = 0;
-    thread->wait_obj = 0;
-    thread->wake = 0;
     mgspo_log_thread(
         "wait_released",
         thread->uid,
@@ -60,15 +46,6 @@ uint32_t mgspo_sched_release_wait_thread(uint32_t uid) {
         thread->priority,
         0);
     return 0;
-}
-
-int mgspo_sched_consume_wait_release(void) {
-    if (s_cur < 0) return 0;
-    TCB *thread = &s_tcb[s_cur];
-    if (s_mgspo_released_wait_uid[s_cur] != thread->uid)
-        return 0;
-    s_mgspo_released_wait_uid[s_cur] = 0;
-    return 1;
 }
 
 static void mgspo_sched_dispatch(CpuState *state, uint32_t address) {

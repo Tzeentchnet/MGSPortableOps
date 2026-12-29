@@ -51,21 +51,6 @@ void sr_mgspo_register_module_policy(void) {
         (uint32_t)(sizeof(s_mgspo_modules) / sizeof(s_mgspo_modules[0])));
 }
 
-static uint32_t h_mgspo_current_clock_local(CpuState *state) {
-    uint32_t output = state->r[4];
-    if (!output || !sr_inrange(output) || !sr_inrange(output + 15)) {
-        return UINT32_C(0x80000103);
-    }
-    MEM_W16(output + 0, MGSPO_RTC_YEAR);
-    MEM_W16(output + 2, MGSPO_RTC_MONTH);
-    MEM_W16(output + 4, MGSPO_RTC_DAY);
-    MEM_W16(output + 6, MGSPO_RTC_HOUR);
-    MEM_W16(output + 8, MGSPO_RTC_MINUTE);
-    MEM_W16(output + 10, MGSPO_RTC_SECOND);
-    MEM_W32(output + 12, 0);
-    return 0;
-}
-
 static uint32_t h_mgspo_system_param_int(CpuState *state) {
     uint32_t id = state->r[4];
     uint32_t output = state->r[5];
@@ -137,10 +122,6 @@ static uint32_t h_mgspo_cpu_resume_intr(CpuState *state) {
 
 void sr_mgspo_register_hle_overrides(void) {
     sr_mgspo_register_core_hle_overrides();
-    sr_hle_register(
-        UINT32_C(0xe7c27d1b),
-        "sceRtcGetCurrentClockLocalTime",
-        h_mgspo_current_clock_local);
     sr_hle_register(
         UINT32_C(0xa5da2406),
         "sceUtilityGetSystemParamInt",

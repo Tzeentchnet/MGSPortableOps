@@ -2,6 +2,50 @@
 
 #include <limits.h>
 
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+uint32_t gui_buttons(void);
+void gui_analog(uint8_t *lx, uint8_t *ly);
+uint32_t sr_present_count(void);
+
+/* The automated first-mission route has to be repeatable, so a key, click, or
+ * controller used on the same computer must not reach it. */
+static int mgspo_ignore_live_input(int active) {
+    static int automated = -1;
+    static int logged;
+    if (automated < 0) {
+        const char *setting = getenv("MGSPO_AUTOMATE_FIRST_MISSION");
+        automated = setting && strcmp(setting, "1") == 0;
+    }
+    if (automated && active && !logged) {
+        logged = 1;
+        fprintf(
+            stderr,
+            "first-mission automation: ignoring live input at present=%u\n",
+            sr_present_count());
+    }
+    return automated;
+}
+
+static uint32_t mgspo_live_buttons(void) {
+    uint32_t buttons = gui_buttons();
+    return mgspo_ignore_live_input(buttons != 0) ? 0 : buttons;
+}
+
+static void mgspo_live_analog(uint8_t *lx, uint8_t *ly) {
+    uint8_t x = 128;
+    uint8_t y = 128;
+    gui_analog(&x, &y);
+    if (mgspo_ignore_live_input(x != 128 || y != 128)) return;
+    *lx = x;
+    *ly = y;
+}
+
+#define gui_buttons mgspo_live_buttons
+#define gui_analog mgspo_live_analog
 #define sr_hle_register sr_hle_register_builtin
 #define sr_syscall_lib sr_mgspo_syscall_lib_builtin
 #define sr_vblank_tick sr_mgspo_vblank_tick_builtin
@@ -9,6 +53,8 @@
 #undef sr_vblank_tick
 #undef sr_syscall_lib
 #undef sr_hle_register
+#undef gui_analog
+#undef gui_buttons
 
 int mgspo_module_identity_active(const char *identity);
 uint32_t mgspo_module_uid_active(const char *identity);
@@ -200,7 +246,6 @@ void sr_vblank_tick(void) {
 uint32_t mgspo_sched_change_current_attr(
     uint32_t clear_attributes, uint32_t set_attributes);
 uint32_t mgspo_sched_release_wait_thread(uint32_t uid);
-int mgspo_sched_consume_wait_release(void);
 
 void sr_syscall_lib(CpuState *state, const char *library, uint32_t nid) {
     uint32_t arguments[4] = {
@@ -290,23 +335,27 @@ static uint32_t h_mgspo_wait_sema(CpuState *state) {
     uint32_t uid = state->r[4];
     int need = (int)state->r[5];
     uint32_t timeout_address = state->r[6];
+    if (need <= 0) return UINT32_C(0x800201bd);
     Sync *semaphore = sync_find(uid);
     if (!semaphore) return UINT32_C(0x80020199);
+    if (need > semaphore->maxc) return UINT32_C(0x800201bd);
 
     while (semaphore->count < need) {
-        if (timeout_address) {
-            uint32_t timeout = MEM_R32(timeout_address);
-            int timed_out = sched_block_on_timeout(uid, timeout);
-            if (mgspo_sched_consume_wait_release())
-                return UINT32_C(0x800201aa);
-            if (timed_out) return UINT32_C(0x800201a8);
-        } else {
+        int timed_out = 0;
+        if (timeout_address)
+            timed_out = sched_block_on_timeout(
+                uid, MEM_R32(timeout_address));
+        else if (sched_take_carried_release())
+            return ERR_RELEASE_WAIT;
+        else
             sched_block_on(uid);
-            if (mgspo_sched_consume_wait_release())
-                return UINT32_C(0x800201aa);
-        }
+        if (sched_take_released()) return ERR_RELEASE_WAIT;
         semaphore = sync_find(uid);
-        if (!semaphore) return UINT32_C(0x80020199);
+        if (!semaphore) return UINT32_C(0x800201b5);
+        if (timed_out) {
+            MEM_W32(timeout_address, 0);
+            return UINT32_C(0x800201a8);
+        }
     }
     semaphore->count -= need;
     return 0;
@@ -359,6 +408,29 @@ static uint32_t h_mgspo_rtc_get_current_tick(CpuState *state) {
         MEM_W32(output, (uint32_t)tick);
         MEM_W32(output + 4, (uint32_t)(tick >> 32));
     }
+    return 0;
+}
+
+/* Local time is the launch epoch plus elapsed guest time, like the oracle's
+ * sceRtcGetCurrentClockLocalTime. */
+static uint32_t h_mgspo_rtc_get_current_clock_local(CpuState *state) {
+    uint32_t output = state->r[4];
+    if (!output || !sr_inrange(output) || !sr_inrange(output + 15))
+        return UINT32_C(0x80000103);
+    uint64_t elapsed = now_usec();
+    __time64_t seconds = (__time64_t)(
+        MGSPO_RTC_UNIX_EPOCH +
+        (int64_t)MGSPO_TIMEZONE_MINUTES * 60 +
+        (int64_t)(elapsed / 1000000u));
+    struct tm local;
+    if (_gmtime64_s(&local, &seconds) != 0) return UINT32_C(0x80000103);
+    MEM_W16(output + 0, (uint16_t)(local.tm_year + 1900));
+    MEM_W16(output + 2, (uint16_t)(local.tm_mon + 1));
+    MEM_W16(output + 4, (uint16_t)local.tm_mday);
+    MEM_W16(output + 6, (uint16_t)local.tm_hour);
+    MEM_W16(output + 8, (uint16_t)local.tm_min);
+    MEM_W16(output + 10, (uint16_t)local.tm_sec);
+    MEM_W32(output + 12, (uint32_t)(elapsed % 1000000u));
     return 0;
 }
 
@@ -1172,6 +1244,7 @@ static uint32_t h_mgspo_io_open_async(CpuState *state) {
         s_fds[fd].close_pending = 1;
         s_fds[fd].async_priority = s_async_default_priority;
         s_fds[fd].async_res = (int64_t)(int32_t)result;
+        s_mgspo_io_access[fd] = 0;
     } else {
         s_fds[fd].async_res = (int64_t)(int32_t)fd;
     }
@@ -1676,6 +1749,101 @@ int mgspo_hle_verify_umd_contract(void) {
     return 1;
 }
 
+/* Nothing may press a button for the player. The toolkit pulses START on a
+ * four-second cadence when no controller is attached and SR_NOINPUT is unset. */
+int mgspo_hle_verify_neutral_pad_contract(void) {
+    uint32_t saved_vblank = s_vcount_fwd;
+    uint32_t pressed = 0;
+    for (uint32_t vblank = 0; vblank < 480u; ++vblank) {
+        s_vcount_fwd = vblank;
+        pressed |= h_CtrlButtons();
+    }
+    s_vcount_fwd = saved_vblank;
+    if (pressed)
+        fprintf(
+            stderr,
+            "ERROR: idle pad reported buttons 0x%04x without player "
+            "input.\n",
+            pressed);
+    return pressed == 0;
+}
+
+int mgspo_hle_verify_semaphore_contract(void) {
+    Sync *semaphore = sync_new(SR_TMID_SEMAPHORE);
+    if (!semaphore) {
+        fprintf(stderr, "ERROR: cannot allocate a contract semaphore.\n");
+        return 0;
+    }
+    semaphore->count = 1;
+    semaphore->maxc = 2;
+    const struct {
+        uint32_t uid;
+        uint32_t need;
+        uint32_t result;
+        int count;
+    } cases[] = {
+        {semaphore->uid, 0, UINT32_C(0x800201bd), 1},
+        {semaphore->uid, UINT32_MAX, UINT32_C(0x800201bd), 1},
+        {semaphore->uid, 3, UINT32_C(0x800201bd), 1},
+        {0, 1, UINT32_C(0x80020199), 1},
+        {semaphore->uid, 1, 0, 0},
+    };
+    int valid = 1;
+    for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        CpuState state;
+        memset(&state, 0, sizeof(state));
+        state.r[4] = cases[index].uid;
+        state.r[5] = cases[index].need;
+        uint32_t result = h_mgspo_wait_sema(&state);
+        if (result == cases[index].result &&
+            semaphore->count == cases[index].count)
+            continue;
+        fprintf(
+            stderr,
+            "ERROR: semaphore wait for %d returned 0x%08x, expected "
+            "0x%08x.\n",
+            (int)cases[index].need, result, cases[index].result);
+        valid = 0;
+        break;
+    }
+    sr_unregister_uid(semaphore->uid);
+    semaphore->used = 0;
+    return valid;
+}
+
+int mgspo_hle_verify_clock_contract(void) {
+    const uint32_t output = UINT32_C(0x08800000);
+    uint32_t saved_vblank = s_vcount_fwd;
+    uint64_t saved_time = g_time_usec;
+    CpuState state;
+    memset(&state, 0, sizeof(state));
+    state.r[4] = output;
+    g_time_usec = 0;
+    s_vcount_fwd = 0;
+    int valid =
+        h_mgspo_rtc_get_current_clock_local(&state) == 0 &&
+        MEM_R16(output) == MGSPO_RTC_YEAR &&
+        MEM_R16(output + 2) == MGSPO_RTC_MONTH &&
+        MEM_R16(output + 4) == MGSPO_RTC_DAY &&
+        MEM_R16(output + 6) == MGSPO_RTC_HOUR &&
+        MEM_R16(output + 8) == MGSPO_RTC_MINUTE &&
+        MEM_R16(output + 10) == MGSPO_RTC_SECOND;
+    s_vcount_fwd = 60u * 90u;
+    valid =
+        valid &&
+        h_mgspo_rtc_get_current_clock_local(&state) == 0 &&
+        MEM_R16(output + 6) == MGSPO_RTC_HOUR &&
+        MEM_R16(output + 8) == MGSPO_RTC_MINUTE + 1 &&
+        MEM_R16(output + 10) == MGSPO_RTC_SECOND + 30;
+    s_vcount_fwd = saved_vblank;
+    g_time_usec = saved_time;
+    if (!valid)
+        fprintf(
+            stderr,
+            "ERROR: local clock contract mismatch.\n");
+    return valid;
+}
+
 int mgspo_hle_verify_atrac_contract(void) {
     const uint32_t output = UINT32_C(0x09ff1800);
     CpuState state;
@@ -1746,6 +1914,10 @@ void sr_mgspo_register_core_hle_overrides(void) {
         UINT32_C(0x3f7ad767),
         "sceRtcGetCurrentTick",
         h_mgspo_rtc_get_current_tick);
+    sr_hle_register(
+        UINT32_C(0xe7c27d1b),
+        "sceRtcGetCurrentClockLocalTime",
+        h_mgspo_rtc_get_current_clock_local);
     sr_hle_register(
         UINT32_C(0x011f03c1),
         "sceRtcGetAccumulativeTime",
