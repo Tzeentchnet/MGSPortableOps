@@ -1,13 +1,16 @@
 import copy
+import os
 from pathlib import Path
 import sys
 import tempfile
 import tomllib
 import unittest
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
+import smoke
 from smoke import (
     MISSION_BASE,
     MISSION_MODULE,
@@ -431,6 +434,55 @@ class SmokeTests(unittest.TestCase):
         )
         self.assertEqual(profile["modules"][0]["instructions"], 300)
         self.assertEqual(profile["top_targets"][0]["target"], "0x08b77ae8")
+
+
+class SmokeEnvironmentTests(unittest.TestCase):
+    class Launched(Exception):
+        pass
+
+    def launch(self, renderer, **inherited):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            for name in ("runtime.exe", "game.iso", "route.txt"):
+                (root / name).write_bytes(b"")
+            arguments = [
+                "smoke.py",
+                str(root / "runtime.exe"),
+                str(root / "game.iso"),
+                "--out", str(root / "result"),
+                "--route", str(root / "route.txt"),
+                "--renderer", renderer,
+            ]
+            base = {
+                name: value for name, value in os.environ.items()
+                if not name.startswith(("SR_", "MGSPO_"))
+            }
+            with (
+                mock.patch.dict(os.environ, {**base, **inherited}, clear=True),
+                mock.patch.object(
+                    smoke.subprocess, "run", side_effect=self.Launched
+                ) as run,
+                self.assertRaises(self.Launched),
+            ):
+                smoke.run_smoke(arguments)
+            return run.call_args.kwargs["env"], root / "result"
+
+    def test_run_never_touches_player_files(self):
+        environment, output = self.launch("sw")
+        self.assertEqual(environment["SR_DATA_DIR"], str(output))
+        self.assertEqual(environment["SR_MEMSTICK"], str(output / "memstick"))
+        self.assertEqual(environment["SR_INPUT_CONFIG"], "0")
+        self.assertEqual(environment["SR_GRAPHICS_CONFIG"], "0")
+        self.assertNotIn("SR_D3D12_SCALE", environment)
+
+    def test_d3d12_defaults_to_the_accepted_native_scale(self):
+        environment, _ = self.launch("d3d12")
+        self.assertEqual(environment["SR_D3D12_SCALE"], "1")
+        self.assertEqual(environment["SR_D3D12_VRS"], "0")
+
+    def test_d3d12_scale_can_be_overridden(self):
+        environment, _ = self.launch("d3d12", SR_D3D12_SCALE="4")
+        self.assertEqual(environment["SR_D3D12_SCALE"], "4")
 
 
 if __name__ == "__main__":

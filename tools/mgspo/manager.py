@@ -105,6 +105,7 @@ class GraphicsSettings:
         return (
             "# PSP recomp graphics config v4\n"
             f"renderer = {self.renderer}\n"
+            "quality = manual\n"
             f"internal_resolution = {self.internal_resolution}\n"
             f"texture_scale = {self.texture_scale}\n"
             f"d3d12_full_rate = {int(self.d3d12_full_rate)}\n"
@@ -175,11 +176,13 @@ def parse_graphics_text(text: str) -> GraphicsSettings:
         if not line or line.startswith(("#", ";")):
             continue
         name, separator, value = line.partition("=")
-        if not separator or not name.strip() or not value.strip():
+        if not separator or not name.strip():
             raise ManagerError(
                 f"invalid graphics setting on line {line_number}"
             )
         name = name.strip()
+        if not value.strip():
+            continue
         if name in values:
             raise ManagerError(
                 f"duplicate graphics setting on line {line_number}: {name}"
@@ -187,6 +190,7 @@ def parse_graphics_text(text: str) -> GraphicsSettings:
         values[name] = value.strip().lower()
     expected = {
         "renderer",
+        "quality",
         "internal_resolution",
         "texture_scale",
         "d3d12_full_rate",
@@ -198,6 +202,9 @@ def parse_graphics_text(text: str) -> GraphicsSettings:
         raise ManagerError(
             f"unknown graphics settings: {', '.join(sorted(unknown))}"
         )
+
+    if values.get("quality", "manual") not in {"auto", "manual"}:
+        raise ManagerError("quality must be auto or manual")
 
     defaults = GraphicsSettings()
 
@@ -238,7 +245,7 @@ def load_graphics_settings(install_path: Path) -> GraphicsSettings:
     if not path.exists():
         return GraphicsSettings()
     try:
-        return parse_graphics_text(path.read_text(encoding="utf-8"))
+        return parse_graphics_text(path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeError) as error:
         raise ManagerError(f"cannot read {path}: {error}") from error
 
@@ -678,7 +685,6 @@ def launch_gui(initial_state: ManagerState) -> int:
             self.texture_scale = tk.IntVar(value=1)
             self.full_rate = tk.BooleanVar(value=False)
             self.anti_aliasing = tk.StringVar(value="off")
-            self.skip_startup = tk.BooleanVar(value=False)
 
             notebook = ttk.Notebook(root)
             notebook.pack(fill="both", expand=True, padx=10, pady=10)
@@ -828,11 +834,6 @@ def launch_gui(initial_state: ManagerState) -> int:
                 text="Use full-rate D3D12 shading",
                 variable=self.full_rate,
             ).grid(row=4, column=0, columnspan=2, sticky="w", pady=7)
-            ttk_module.Checkbutton(
-                tab,
-                text="Skip the startup sequence after normal initialization",
-                variable=self.skip_startup,
-            ).grid(row=5, column=0, columnspan=2, sticky="w", pady=7)
             ttk_module.Label(
                 tab,
                 text=(
@@ -842,10 +843,10 @@ def launch_gui(initial_state: ManagerState) -> int:
                 ),
                 wraplength=650,
             ).grid(
-                row=6, column=0, columnspan=2, sticky="w", pady=(16, 10)
+                row=5, column=0, columnspan=2, sticky="w", pady=(16, 10)
             )
             frame = ttk_module.Frame(tab)
-            frame.grid(row=7, column=0, columnspan=2, sticky="w")
+            frame.grid(row=6, column=0, columnspan=2, sticky="w")
             ttk_module.Button(
                 frame,
                 text="Save Graphics Settings",
@@ -1063,7 +1064,6 @@ def launch_gui(initial_state: ManagerState) -> int:
                     texture_scale=int(self.texture_scale.get()),
                     d3d12_full_rate=bool(self.full_rate.get()),
                     anti_aliasing=self.anti_aliasing.get(),
-                    skip_startup=bool(self.skip_startup.get()),
                 )
             except (TypeError, ValueError) as error:
                 raise ManagerError(
@@ -1089,7 +1089,6 @@ def launch_gui(initial_state: ManagerState) -> int:
                 self.texture_scale.set(settings.texture_scale)
                 self.full_rate.set(settings.d3d12_full_rate)
                 self.anti_aliasing.set(settings.anti_aliasing)
-                self.skip_startup.set(settings.skip_startup)
             except ManagerError as error:
                 if not silent:
                     self.messagebox.showerror(

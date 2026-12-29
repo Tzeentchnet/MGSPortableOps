@@ -1020,9 +1020,11 @@ def capture_candidate(
     environment.update(
         {
             "PSP_ISO": str(iso),
+            "SR_DATA_DIR": str(output),
             "SR_MEMSTICK": str(output / "memstick"),
             "SR_GPU": "sw",
             "SR_GRAPHICS_CONFIG": "0",
+            "SR_INPUT_CONFIG": "0",
             "SR_NO_DIALOGS": "1",
             "SR_NOVBPACE": "1",
             "MGSPO_ENABLE_NATIVE_ZLIB": "1" if native_zlib else "0",
@@ -1139,9 +1141,11 @@ def capture_blocked_candidate(
     environment = _environment()
     environment.update({
         "PSP_ISO": str(iso),
+        "SR_DATA_DIR": str(output),
         "SR_MEMSTICK": str(output / "memstick"),
         "SR_GPU": "sw",
         "SR_GRAPHICS_CONFIG": "0",
+        "SR_INPUT_CONFIG": "0",
         "SR_NO_DIALOGS": "1",
         "SR_NOVBPACE": "1",
         "MGSPO_ENABLE_NATIVE_ZLIB": "1" if native_zlib else "0",

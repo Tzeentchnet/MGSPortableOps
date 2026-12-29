@@ -73,6 +73,44 @@ class GraphicsSettingsTests(unittest.TestCase):
             manager.parse_graphics_text(expected.to_text()), expected
         )
 
+    def test_accepts_settings_written_by_the_runtime(self):
+        settings = manager.parse_graphics_text(
+            "# PSP recomp graphics config v4\n"
+            "renderer = d3d12\n"
+            "quality = auto\n"
+            "internal_resolution = 2\n"
+            "texture_scale = 1\n"
+            "d3d12_full_rate = 0\n"
+            "anti_aliasing = off\n"
+            "skip_startup = off\n"
+        )
+        self.assertEqual(settings.internal_resolution, 2)
+
+    def test_saved_settings_select_manual_quality(self):
+        self.assertIn(
+            "quality = manual\n", manager.GraphicsSettings().to_text()
+        )
+
+    def test_rejects_unknown_quality(self):
+        with self.assertRaisesRegex(manager.ManagerError, "quality"):
+            manager.parse_graphics_text("quality = ultra\n")
+
+    def test_empty_value_keeps_the_default(self):
+        self.assertEqual(
+            manager.parse_graphics_text("texture_scale =\n"),
+            manager.GraphicsSettings(),
+        )
+
+    def test_loads_settings_saved_with_a_byte_order_mark(self):
+        with tempfile.TemporaryDirectory() as directory:
+            install = Path(directory)
+            (install / "graphics.ini").write_text(
+                "renderer = sw\n", encoding="utf-8-sig"
+            )
+            self.assertEqual(
+                manager.load_graphics_settings(install).renderer, "sw"
+            )
+
     def test_graphics_save_is_runtime_compatible(self):
         with tempfile.TemporaryDirectory() as directory:
             install = Path(directory)

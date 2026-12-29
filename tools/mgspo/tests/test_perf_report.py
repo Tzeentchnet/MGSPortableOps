@@ -2,6 +2,7 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -11,9 +12,11 @@ sys.path.insert(0, str(TOOLS))
 
 from perf_report import (
     COLUMNS,
+    COLUMNS_V4,
     FLOAT_COLUMNS,
     OPTIONAL_TIMINGS,
     SCHEMA,
+    SCHEMA_V4,
     load_samples,
     main,
     summarize,
@@ -32,10 +35,15 @@ def sample(flip, present, frame_ms, **overrides):
     return result
 
 
-def write_samples(path, samples):
+def write_samples(path, samples, schema=SCHEMA, columns=COLUMNS):
     with path.open("w", encoding="utf-8", newline="") as stream:
-        stream.write(SCHEMA + "\n")
-        writer = csv.DictWriter(stream, fieldnames=COLUMNS, lineterminator="\n")
+        stream.write(schema + "\n")
+        writer = csv.DictWriter(
+            stream,
+            fieldnames=columns,
+            extrasaction="ignore",
+            lineterminator="\n",
+        )
         writer.writeheader()
         writer.writerows(samples)
 
@@ -139,6 +147,50 @@ class PerformanceReportTests(unittest.TestCase):
         self.assertEqual(backend["observed_batches"], 6)
         self.assertEqual(backend["vertices"], 12)
         self.assertEqual(backend["batches"], 6)
+
+    def test_v4_captures_remain_readable(self):
+        write_samples(self.path, self.samples, SCHEMA_V4, COLUMNS_V4)
+        report = summarize(load_samples(self.path), 20, 24)
+        self.assertEqual(report["workload_totals"]["ge_draws"], 15)
+
+    def test_primitive_time_is_comparable_across_schemas(self):
+        for row in self.samples:
+            row["primitive_ms"] = 6.0
+        write_samples(self.path, self.samples, SCHEMA_V4, COLUMNS_V4)
+        old = summarize(load_samples(self.path))
+        for row in self.samples:
+            row.update(
+                primitive_ms=1.0, point_ms=0.5, line_ms=1.5, sprite_ms=3.0
+            )
+        write_samples(self.path, self.samples)
+        new = summarize(load_samples(self.path))
+        self.assertEqual(old["mean_primitive_ms_per_flip"], 6.0)
+        self.assertEqual(new["mean_primitive_ms_per_flip"], 6.0)
+
+    def test_unavailable_thermal_state_is_not_a_negative_counter(self):
+        for row in self.samples:
+            row["thermal_state"] = -1
+        write_samples(self.path, self.samples)
+        self.assertEqual(load_samples(self.path)[0]["thermal_state"], -1)
+        self.samples[0]["ge_draws"] = -1
+        write_samples(self.path, self.samples)
+        with self.assertRaisesRegex(ValueError, "negative ge_draws"):
+            load_samples(self.path)
+
+    def test_columns_match_the_pinned_toolkit(self):
+        source = (
+            TOOLS.parents[1]
+            / "external" / "psp-recomp" / "src" / "rt" / "hle.c"
+        )
+        if not source.is_file():
+            self.skipTest("psp-recomp submodule is not initialized")
+        text = source.read_text(encoding="utf-8")
+        start = text.index('"' + SCHEMA + '\\n"')
+        header = text[start:text.index('\\n") < 0', start)]
+        literal = "".join(re.findall(r'"([^"]*)"', header + '"'))
+        self.assertEqual(
+            tuple(literal.split("\\n")[1].split(",")), COLUMNS
+        )
 
     def test_rejects_bad_schema_and_columns(self):
         self.path.write_text("invalid\n", encoding="utf-8")

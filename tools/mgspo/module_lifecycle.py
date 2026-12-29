@@ -64,8 +64,10 @@ def run_probe(argv):
         {
             "PSP_ISO": str(iso),
             "SR_GRAPHICS_CONFIG": "0",
+            "SR_INPUT_CONFIG": "0",
             "SR_GPU": "sw",
             "SR_NO_DIALOGS": "1",
+            "SR_DATA_DIR": str(output),
             "SR_MEMSTICK": str(memstick),
             "MGSPO_LOG_CATEGORIES": "module,thread,fatal",
             "MGSPO_VERIFY_PLAINTEXT_STOPS": "1",

@@ -163,6 +163,6 @@ def main(argv):
         print(f"ERROR: extraction failed: {error}", file=sys.stderr)
         return 1
 
+
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv))
     raise SystemExit(main(sys.argv))

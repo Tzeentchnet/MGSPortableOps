@@ -774,9 +774,11 @@ def run_smoke(argv):
             "PSP_ISO": str(iso),
             "SR_PADSCRIPT": str(route),
             "SR_GRAPHICS_CONFIG": "0",
+            "SR_INPUT_CONFIG": "0",
             "SR_GPU": args.renderer,
             "SR_NO_DIALOGS": "1",
             "MGSPO_OSK_TEXT": "PLAYER",
+            "SR_DATA_DIR": str(output),
             "SR_MEMSTICK": str(memstick),
             "SR_EXIT_AFTER_PRESENT": str(present),
             "SR_MODLOG": "1",
@@ -791,6 +793,11 @@ def run_smoke(argv):
             "SR_ANALOG_END": str(analog_end),
         }
     )
+    if args.renderer == "d3d12":
+        # The accepted hash is a native-resolution frame; the toolkit
+        # otherwise renders at 2x.
+        environment.setdefault("SR_D3D12_SCALE", "1")
+        environment.setdefault("SR_D3D12_VRS", "0")
     if args.turbo:
         environment["SR_NOVBPACE"] = "1"
     else:

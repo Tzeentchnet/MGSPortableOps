@@ -11,8 +11,8 @@ from pathlib import Path
 import statistics
 import sys
 
-SCHEMA = "# psp-recomp display performance v4"
-COLUMNS = (
+SCHEMA_V4 = "# psp-recomp display performance v4"
+COLUMNS_V4 = (
     "flip", "present", "frame_ms", "frontend_ms", "backend_ms", "gpu_ms",
     "over_budget", "gpu_source_flip", "scheduler_ms", "native_ms",
     "interpreter_ms", "hle_ms", "ge_ms", "vertex_ms", "sync_ms",
@@ -28,7 +28,47 @@ COLUMNS = (
     "capture_ms", "texture_capture_ms", "state_capture_ms", "texture_misses",
     "texture_decode_wait_us", "pso_fallbacks", "alt_off",
 )
-FLOAT_COLUMNS = frozenset(name for name in COLUMNS if name.endswith("_ms"))
+SCHEMA = "# psp-recomp display performance v10"
+COLUMNS = (
+    "flip", "present", "frame_ms", "frontend_ms", "backend_ms", "gpu_ms",
+    "over_budget", "gpu_source_flip", "scheduler_ms", "native_ms",
+    "interpreter_ms", "hle_ms", "ge_ms", "vertex_ms", "sync_ms",
+    "primitive_ms", "point_ms", "line_ms", "sprite_ms", "bezier_ms",
+    "spline_ms", "bezier_eval_ms", "bezier_draw_ms", "spline_eval_ms",
+    "spline_draw_ms", "patch_eval_ms", "patch_draw_ms", "vertex_decode_ms",
+    "hle_calls", "interp_instructions", "ge_lists", "ge_commands", "ge_draws",
+    "ge_vertices", "ge_through_draws", "ge_through_vertices",
+    "ge_transform_draws", "ge_transform_vertices",
+    "ge_transform_unique_vertices", "ge_point_draws", "ge_points",
+    "ge_line_draws", "ge_line_segments", "ge_sprite_draws", "ge_sprites",
+    "ge_bezier_draws", "ge_bezier_control_points",
+    "ge_bezier_evaluated_vertices", "ge_spline_draws",
+    "ge_spline_control_points", "ge_spline_evaluated_vertices",
+    "gpu_tnl_eligible_draws", "gpu_tnl_accepted_draws",
+    "gpu_tnl_backend_declined_draws", "gpu_tnl_canonical_vertices",
+    "gpu_tnl_submitted_vertices", "gpu_tnl_cpu_decode_us",
+    "gpu_tnl_cpu_reference_us", "gpu_tnl_upload_bytes", "backend_begin_ms",
+    "backend_vertices_ms", "backend_framebuffer_ms", "backend_textures_ms",
+    "backend_draws_ms", "backend_present_ms", "backend_submit_ms",
+    "backend_vertices", "backend_batches", "framebuffer_readbacks",
+    "framebuffer_aliases", "feedback_snapshots", "feedback_snapshot_pixels",
+    "feedback_reuses", "capture_ms", "texture_capture_ms", "state_capture_ms",
+    "texture_misses", "texture_decode_wait_us", "gpu_texture_decode_jobs",
+    "gpu_texture_decode_fallbacks", "gpu_texture_decode_source_bytes",
+    "pso_fallbacks", "pipeline_key_hits", "pipelines_created",
+    "pipeline_create_us", "renderer_texture_cache_hits",
+    "renderer_texture_cache_misses", "renderer_texture_uploads",
+    "renderer_texture_decode_us", "renderer_texture_scale_us",
+    "host_upload_bytes", "host_readback_bytes",
+    "framebuffer_upload_logical_bytes", "framebuffer_upload_host_bytes",
+    "framebuffer_upload_expanded_pixels", "framebuffer_uploads",
+    "framebuffer_upload_fallbacks", "framebuffer_upload_sync_us",
+    "native_dispatches", "scheduler_yields", "thermal_state", "alt_off",
+)
+SCHEMAS = {SCHEMA_V4: COLUMNS_V4, SCHEMA: COLUMNS}
+FLOAT_COLUMNS = frozenset(
+    name for name in COLUMNS_V4 + COLUMNS if name.endswith("_ms")
+)
 OPTIONAL_TIMINGS = frozenset(
     (
         "gpu_ms",
@@ -42,6 +82,9 @@ OPTIONAL_TIMINGS = frozenset(
     )
 )
 BACKEND_TIMINGS = OPTIONAL_TIMINGS - {"gpu_ms"}
+UNAVAILABLE_AS_MINUS_ONE = OPTIONAL_TIMINGS | {"thermal_state"}
+# v4 counted points, lines, and sprites as primitive time; v10 separates them.
+PRIMITIVE_TIMINGS = ("primitive_ms", "point_ms", "line_ms", "sprite_ms")
 CPU_CATEGORIES = (
     "scheduler_ms", "native_ms", "interpreter_ms", "hle_ms", "ge_ms",
     "vertex_ms", "sync_ms",
@@ -60,10 +103,11 @@ READBACK_HOTSPOT_LIMIT = 5
 def read_capture(path):
     data = path.read_bytes()
     with io.StringIO(data.decode("utf-8"), newline="") as stream:
-        if stream.readline().rstrip("\r\n") != SCHEMA:
+        columns = SCHEMAS.get(stream.readline().rstrip("\r\n"))
+        if columns is None:
             raise ValueError(f"{path}: unsupported performance schema")
         reader = csv.DictReader(stream, strict=True)
-        if tuple(reader.fieldnames or ()) != COLUMNS:
+        if tuple(reader.fieldnames or ()) != columns:
             raise ValueError(f"{path}: unexpected performance columns")
 
         samples = []
@@ -73,7 +117,7 @@ def read_capture(path):
             if None in row or any(value is None for value in row.values()):
                 raise ValueError(f"{path}:{line}: wrong number of columns")
             sample = {}
-            for name in COLUMNS:
+            for name in columns:
                 try:
                     value = (
                         float(row[name]) if name in FLOAT_COLUMNS
@@ -86,7 +130,7 @@ def read_capture(path):
                 if isinstance(value, float) and not math.isfinite(value):
                     raise ValueError(f"{path}:{line}: non-finite {name}")
                 if value < 0 and not (
-                    name in OPTIONAL_TIMINGS and value == -1
+                    name in UNAVAILABLE_AS_MINUS_ONE and value == -1
                 ):
                     raise ValueError(f"{path}:{line}: negative {name}")
                 sample[name] = value
@@ -211,7 +255,8 @@ def summarize(samples, minimum=None, maximum=None):
             for name in CPU_CATEGORIES
         },
         "mean_primitive_ms_per_flip": statistics.fmean(
-            sample["primitive_ms"] for sample in intervals
+            sum(sample.get(name, 0.0) for name in PRIMITIVE_TIMINGS)
+            for sample in intervals
         ),
         "workload_totals": {
             name: sum(sample[name] for sample in intervals)
