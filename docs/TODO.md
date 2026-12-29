@@ -318,8 +318,9 @@ Exit gate:
 - [x] Add a clean-save first-mission entry smoke test.
 - [x] Add a framebuffer-hash test for the stable first-mission checkpoint.
 - [ ] Add framebuffer-hash tests for the earlier stable checkpoints.
+- [ ] Find the cause of the unexplained software smoke miss in MGSPO-F-021.
 - [x] Add module lifecycle and address-reuse regression tests.
-- [x] Run all 119 Python tests, generation validation, production and D3D12
+- [x] Run all 132 Python tests, generation validation, production and D3D12
       Release builds, both executable contracts, the source-install manager
       workflow, and the deterministic first-mission smoke route in the current
       checkout.
@@ -339,8 +340,10 @@ Exit gate:
 - [x] Add `--configure` and `--configure-input` entry points to reopen native
       settings without starting the game.
 - [x] Add an F1 runtime settings hub that pauses guest execution.
-- [x] Apply keyboard, mouse, controller, dead-zone, curve, inversion, and
-      twin-stick changes immediately through the existing atomic input config.
+- [x] Apply keyboard, mouse, controller, dead-zone, curve, and inversion
+      changes immediately through the existing atomic input config.
+- [ ] Confirm by hand that the software window takes keyboard and mouse input
+      only while it has focus.
 - [x] Add keyboard, mouse, and XInput capture to the native remapper while
       retaining editable multi-binding values.
 - [x] Save graphics changes and offer an explicit restart when they differ

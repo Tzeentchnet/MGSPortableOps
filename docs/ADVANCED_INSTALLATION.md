@@ -153,6 +153,14 @@ Launch the software build:
 out\build\clang-cl\MGSPortableOps.exe
 ```
 
+Settings, saves, and other device files are stored beside the executable:
+`graphics.ini`, `input.ini`, and `memstick\PSP\SAVEDATA`. Earlier builds put
+`memstick\` in the current directory. When only that folder holds Portable Ops
+saves, the runtime keeps using it and prints
+`saves: using existing saves in "..."`. To move to the new location, copy that
+`memstick` folder beside the executable. `SR_DATA_DIR` selects another base
+directory and `SR_MEMSTICK` another memory stick.
+
 Press F1 during gameplay to pause guest execution and open the runtime
 settings hub. Input changes apply immediately. Graphics changes require a
 restart.
@@ -167,7 +175,8 @@ out\build\clang-cl\MGSPortableOps.exe --verify-contract
 
 This verifies the boot image, measured state, module identities and lifecycle,
 native ZLIB policy, title HLE overrides, UMD block-device behavior, ATRAC
-frame sizing, and validated VFPU operations.
+frame sizing, semaphore argument errors, an idle pad, the advancing local
+clock, and validated VFPU operations.
 
 ### Plaintext service lifecycle
 

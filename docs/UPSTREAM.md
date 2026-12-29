@@ -27,6 +27,20 @@ contains a `goto` to a local label that was not emitted. The title generator
 implements this check; moving an equivalent structural validation into the
 shared code generator would give every title an earlier, clearer failure.
 
+## Software window input without focus
+
+The Win32 software window polls `GetAsyncKeyState` without checking focus, so
+keys and clicks in other programs reach the game. The SDL-based D3D12 window
+does not have this path. `src/mgspo_gui.c` reads keys only while this process
+owns the foreground window; the same check would suit every title.
+
+## Unattended START pulse
+
+With no controller, pad script, or `SR_NOINPUT`, the toolkit presses START for
+four of every 240 VBlanks to carry unattended runs past an intro. Keyboard
+players receive those presses too. The launcher sets `SR_NOINPUT` unless
+`SR_PAD` asks for the pulse. Making the pulse opt-in would fix every title.
+
 ## Upstreaming rule
 
 These are shared-tool candidates, not permission to add Portable Ops hashes or

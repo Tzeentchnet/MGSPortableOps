@@ -85,7 +85,10 @@ exit status, and reverse-order stopping in both native- and
 interpreter-ZLIB modes. The current trace build still matches the pinned
 PPSSPP oracle for exactly 100,000 instructions, all Python tool tests pass,
 and the pinned runtime submodule is clean at
-`b56ff30ef5997b9f168209df8c33156e82402e7b`.
+`fbc68bac2bf4797bca93f8c27fd8c67d65307c49`. The contract also checks semaphore
+argument errors, an idle pad that presses nothing, and a local clock that
+advances. See MGSPO-F-021 in [FINDINGS.md](FINDINGS.md) for the results
+measured on this pin.
 
 The clean-save smoke route creates an isolated memory stick, enters profile
 name `PLAYER`, selects Normal difficulty, advances the remaining media screens
@@ -182,6 +185,10 @@ performance remain unverified.
 - Runtime input capture currently recognizes keyboard, mouse, and XInput
   controls. DirectInput-only controllers can use named bindings but do not yet
   have press-to-capture support.
+- The guest clock starts at the oracle's fixed epoch, 2000-01-01, on every
+  launch and advances from there. It does not follow the host date.
+- One software smoke run on the current pin missed the mission for a reason
+  that has not been found; see MGSPO-F-021.
 - Graphics changes require restart. Runtime renderer switching, target
   recreation, audio controls, release packaging, and automatic dependency
   installation are not implemented.

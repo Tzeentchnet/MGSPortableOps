@@ -97,7 +97,7 @@ out\build\clang-cl\MGSPortableOps.exe --verify-contract
 Expected result:
 
 ```text
-OK: boot image, native entry, measured state, exact encrypted module policy, plaintext load/unload, title HLE overrides, UMD block-device semantics, and ATRAC frame sizing are active; VFPU vasin and vsgn are verified ...
+OK: boot image, native entry, measured state, exact encrypted module policy, plaintext load/unload, native ZLIB policy, title HLE overrides, UMD block-device semantics, ATRAC frame sizing, semaphore argument checks, an idle pad, and the advancing local clock are active; VFPU vasin and vsgn are verified ...
 ```
 
 The contract loads and unloads the exact ZLIB, SOUND2, and KJFS images twice,
@@ -264,7 +264,8 @@ python tools\mgspo\service_oracle.py compare `
 
 Each comparison should report `KJFS service comparison matched 20 cases`.
 Every capture directory must be new and under the ignored
-`build\mgspo\oracle\captures` directory. Captures contain private data,
+`build\mgspo\oracle\captures` directory. A reference made with an older oracle
+patch is refused as stale; capture it again. Captures contain private data,
 isolated memsticks, manifests, completion markers, and file hashes. The tool
 checks the pinned PPSSPP build and patch, disc and KJFS identities, capture
 integrity, exact call inputs, results, full read buffers, and guard bytes.
@@ -432,6 +433,10 @@ profile, and host elapsed time. The verifier parses
 its potentially large structured JSON log and deletes it after a successful
 run; pass `--keep-structured-log` to retain that private diagnostic file.
 
+The route ignores the live keyboard, mouse, and controller. If any was used
+during the run, the log contains `first-mission automation: ignoring live
+input` without naming the button.
+
 ### Experimental D3D12 and per-flip diagnostics
 
 The production preset remains software-only. In the same developer shell,
@@ -479,6 +484,13 @@ python tools\mgspo\frame_diff.py `
   "$out\capture_first_mission_pause.ppm" --region 0 0 240 272 `
   --out "$out\frame-diff.json"
 ```
+
+The D3D12 smoke route defaults to `SR_D3D12_SCALE=1` and `SR_D3D12_VRS=0`,
+because the toolkit otherwise renders at 2x and cannot match the accepted
+hash. Values already set in the environment take precedence.
+`perf_report.py` reads the current v10 captures and older v4 ones. Version 10
+times points, lines, and sprites separately; the report adds them back so mean
+primitive time stays comparable.
 
 The smoke test requires the requested backend, the write-synchronization
 barrier, at least one safely batched CPU-presentation readback, no observed

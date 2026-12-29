@@ -654,15 +654,16 @@ The project-owned remapper covers all 12 PSP actions for keyboard, mouse, and
 controller input plus four keyboard analog directions. It retains editable
 comma-separated values for up to four bindings, captures supported keyboard
 and mouse controls directly, and polls XInput buttons/triggers in a bounded
-modal capture window. Dead zones, response curves, inversion, and twin-stick
-settings share the same validated `SrInputConfig`. A successful atomic save
-updates the active runtime configuration immediately; invalid values leave the
-previous configuration active. DirectInput-only press capture remains open,
-although its named bindings are still editable.
+modal capture window. Dead zones, response curves, and inversion settings
+share the same validated `SrInputConfig`. The toolkit's twin-stick mode writes
+Killzone: Liberation memory addresses, so this title does not offer it. A
+successful atomic save updates the active runtime configuration immediately;
+invalid values leave the previous configuration active. DirectInput-only press
+capture remains open, although its named bindings are still editable.
 
 Graphics settings are intentionally restart-only. The active graphics
 configuration is snapshotted after renderer initialization. Saving renderer,
-internal-resolution, texture-scale, shading-rate, SMAA, or startup changes
+quality, internal-resolution, texture-scale, shading-rate, or SMAA changes
 marks the hub restart-required when the saved values differ from that
 snapshot. **Restart Now** starts the same executable with the inherited
 environment and exits the old process. No unsafe live D3D12 target/cache
@@ -675,3 +676,60 @@ the existing extraction and generation tools before the selected configure,
 build, and CMake install steps. Its ignored state stores paths only. CMake
 stages the executable, user-derived generated image, fonts, VFPU tables,
 project documents, and SDL3 for D3D12; it never stages the ISO.
+
+## MGSPO-F-021 - Toolkit update to fbc68ba and runtime audit
+
+**Status:** Confirmed, with one unexplained smoke failure
+
+The runtime pin moved from `b56ff30` to
+`fbc68bac2bf4797bca93f8c27fd8c67d65307c49`. Regeneration produced the same
+translation units; only the toolkit identity file changed.
+
+The audit corrected these project behaviors:
+
+- With no controller, the toolkit pressed START for four of every 240 VBlanks.
+  The launcher now selects a neutral pad. With that call removed, the contract
+  fails with `idle pad reported buttons 0x0008`.
+- The software window read keys and mouse buttons typed in other programs. It
+  now reads them only while the game has focus. This follows from the code and
+  has not been checked by hand.
+- `sceRtcGetCurrentClockLocalTime` returned the launch epoch forever. It now
+  advances with guest time, like the oracle.
+- `sceKernelWaitSema` did not reject counts that are not positive or exceed the
+  maximum, returned the wrong code when the semaphore was deleted during a
+  wait, and left the timeout value unchanged. A release could also leak into a
+  later, unrelated semaphore wait; only the toolkit's deliberate carry from a
+  delay remains. The contract covers the argument checks. The other cases
+  follow PPSSPP and the toolkit but have no dedicated test.
+- Saves followed the current directory, and other `ms0:` files used a folder
+  shared with another title. Both now stay beside the executable, and an
+  existing `memstick` folder in the current directory is still found.
+- `smoke.py --renderer d3d12` ran at 2x unless told otherwise, which cannot
+  match the accepted hash. It now defaults to 1x.
+- The manager rejected the `quality` setting that the new runtime writes, and
+  offered a startup-skipping option that has no effect in this title.
+- `perf_report.py` rejected the new v10 performance captures.
+
+Results on the new pin:
+
+- 132 Python tests pass, and `--verify-contract` passes on the software, D3D12,
+  and trace builds.
+- The module lifecycle probe passes with native and interpreted ZLIB.
+- All 100,000 trace instructions match the PPSSPP oracle.
+- All 20 KJFS comparisons match: ten case ranges, each with native and
+  interpreted ZLIB. Four older references were stale against the current oracle
+  patch and were captured again.
+- The D3D12 route reproduces the accepted 1x hash and the recorded 2x and 4x
+  hashes.
+- The software route reproduced the accepted hash in 34 of 35 runs. The old pin
+  did so in 23 of 23 runs on the same computer.
+
+The failing software run stayed in profile-name entry and reached the
+presentation limit without entering the mission. It did not recur under CPU
+load, ISO hashing, or concurrent KJFS captures. Moving the menu presses by up
+to 400 presentations, or adding one stray press, did not reproduce it either.
+In one other batch, every old and new run entered the name twice and still
+passed, so host conditions can disturb both pins. The failing run predates the
+change that makes the route ignore live input. The 16 software runs since then
+all passed, and none detected live input. The cause remains unknown, and a
+regression in the new pin has not been ruled out.

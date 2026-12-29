@@ -92,15 +92,19 @@ out\build\clang-cl\MGSPortableOps.exe --configure-input
 
 During gameplay, press **F1** to pause guest execution and open the native
 settings hub. Keyboard, mouse, XInput-style controller bindings, dead zones,
-response curves, inversion, and twin-stick options save atomically and apply
+response curves, and inversion options save atomically and apply
 immediately. The remapper accepts up to four comma-separated bindings per
 action; its capture button supports keyboard, mouse, and XInput controls.
 
 Renderer selection, internal resolution (1x-8x), texture upscaling (1x-5x),
-D3D12 shading rate, SMAA, and startup skipping are saved for the next launch.
+D3D12 shading rate, and SMAA are saved for the next launch.
 The F1 hub enables **Restart Now** whenever saved graphics settings differ
 from the active renderer configuration. Live renderer/resource recreation is
 deliberately not attempted yet.
+
+Saves live in `memstick\` beside the executable. If that folder has no
+Portable Ops saves but `memstick\` in the current directory does, the game
+keeps using the existing folder and prints its path; nothing is moved.
 
 ## Why `psp-recomp`
 
